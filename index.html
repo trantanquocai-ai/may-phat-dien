@@ -107,7 +107,7 @@ dialog[open]{animation:rise .35s ease-out}
 .bulb svg{width:17px;height:17px;stroke-width:1.8}.fill{fill:transparent;transition:fill .2s}.bulb:hover svg,.bulb[aria-pressed=true] svg{color:var(--lamp)}.bulb[aria-pressed=true] .fill{fill:color-mix(in srgb,var(--lamp) 45%,transparent)}
 #chips>.bulb::before{display:none}#chips>.bulb[aria-pressed=true]{border-color:var(--lamp);box-shadow:0 0 14px color-mix(in srgb,var(--lamp) 35%,transparent)}
 .tag{animation:tagin .3s ease-out}@keyframes tagin{from{opacity:0}}
-#dir{display:inline-flex;align-items:center;justify-content:center;gap:6px}#dir svg{width:16px;height:16px}#dir[aria-pressed=true]{border-color:var(--acc);color:var(--acc)}
+#dir{display:inline-flex;align-items:center;justify-content:center;gap:6px}#dir svg{width:16px;height:16px}#dir[aria-pressed=true]{border-color:var(--acc);color:var(--acc)}#snd{display:inline-flex;align-items:center;justify-content:center}#snd .x{display:none}#snd[aria-pressed=false] .w{display:none}#snd[aria-pressed=false] .x{display:inline}#snd[aria-pressed=true]{color:var(--acc)}
 @media(min-width:961px){#bar{gap:6px}#speed input{width:72px}}
 /* màn hình ngang cỡ nhỏ: một hàng tiêu đề, phần dưới mô hình không bị cắt */
 @media(min-width:961px) and (max-width:1240px){header{flex-wrap:nowrap!important;gap:8px!important}header .seg button{padding:0 7px;font-size:12.5px}h1{font-size:16px;white-space:nowrap}.credit{font-size:10px;white-space:nowrap}.tools{gap:4px}.tools button{width:34px;height:34px}#bar button{padding:0 10px}#speed input{width:80px}#stage{min-height:220px}#below{grid-template-columns:118px minmax(0,1fr);padding-block:4px}#c2d{width:118px;height:118px}#note{min-height:0;font-size:13px}}
@@ -320,7 +320,7 @@ header .seg button:active{transform:translateY(5px)!important;box-shadow:0 0 0 v
   </div>
   <div id="stage"><div id="locW"><button class="bLoc" aria-pressed="false" style="--c:var(--I)" title="Lắp bộ lọc vào mạch ngoài">Bộ lọc</button></div><svg id="lead" class="lead" aria-hidden="true"></svg><canvas id="c2d" role="img" aria-label="Hình minh hoạ góc quay"></canvas><div id="stats" aria-label="Số đo"><span id="sPhiL"></span><b id="sPhi" style="color:var(--phi)"></b><span id="seL"></span><b id="se" style="color:var(--emf)"></b><span>θ =</span><b id="sTh"></b><div id="more"><span>E<sub>0</sub> =</span><b id="sE0" style="color:var(--emf)"></b><span id="sAvgL"></span><b id="sAvg"></b><span>T =</span><b id="sT"></b><span class="nn">n =</span><b class="nn" id="sN"></b></div><button id="moreB" aria-controls="more"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button></div></div>
   <div id="bar">
-    <button id="play"></button><button id="step">Từng bước 15°</button><button id="dir" aria-pressed="false" title="Đảo chiều quay của máy"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h14l-4-4M20 15H6l4 4"/></svg>Đảo chiều</button><button id="reset">Đặt lại</button>
+    <button id="play"></button><button id="step">Từng bước 15°</button><button id="dir" aria-pressed="false" title="Đảo chiều quay của máy"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h14l-4-4M20 15H6l4 4"/></svg>Đảo chiều</button><button id="reset">Đặt lại</button><button id="snd" aria-pressed="true" title="Bật/tắt tiếng động cơ"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10v4h4l5 5V5L7 10H3z"/><path class="w" d="M16 8a5 5 0 0 1 0 8M19 5a9 9 0 0 1 0 14"/><path class="x" d="M16 9l5 6M21 9l-5 6"/></svg></button>
     <div id="phan" role="group" aria-label="Bộ phận của máy"><button data-p="nam" style="--c:#ff5a50">Nam châm</button><button data-p="khung" style="--c:#ff9a55">Khung dây</button><button data-p="gop" style="--c:#ffd166">Bộ góp</button><button data-p="mach" style="--c:#4dff88">Mạch ngoài</button><button class="bLoc" id="locP" aria-pressed="false" style="--c:#8fdcff">Bộ lọc</button></div>
     <label id="speed">Tốc độ quan sát<input type="range" id="r_slow"><output id="o_slow"></output></label>
   </div>
@@ -4433,6 +4433,98 @@ three/build/three.module.js:
    * SPDX-License-Identifier: MIT
    *)
 */
+</script>
+<script type="module">
+
+
+(() => {
+const BTN_ID = 'snd';
+let ctx = null, master = null, started = false, muted = false, raf = null;
+let noiseSrc, band, low, lfo, lfoGain;
+function makeNoiseBuffer(c) {
+const n = c.sampleRate * 2;
+const buf = c.createBuffer(1, n, c.sampleRate);
+const d = buf.getChannelData(0);
+let prev = 0;
+for (let i = 0; i < n; i++) {
+const w = Math.random() * 2 - 1;
+prev = (prev + 0.06 * w) / 1.06; 
+d[i] = prev * 3.2;
+}
+return buf;
+}
+function build() {
+ctx = new (window.AudioContext || window.webkitAudioContext)();
+master = ctx.createGain();
+master.gain.value = 0;
+master.connect(ctx.destination);
+low = ctx.createBiquadFilter();
+low.type = 'lowpass';
+low.frequency.value = 2200;
+low.connect(master);
+band = ctx.createBiquadFilter();
+band.type = 'bandpass';
+band.frequency.value = 300;
+band.Q.value = 0.9;
+band.connect(low);
+noiseSrc = ctx.createBufferSource();
+noiseSrc.buffer = makeNoiseBuffer(ctx);
+noiseSrc.loop = true;
+noiseSrc.connect(band);
+
+lfo = ctx.createOscillator();
+lfo.type = 'sine';
+lfo.frequency.value = 4;
+lfoGain = ctx.createGain();
+lfoGain.gain.value = 0;
+lfo.connect(lfoGain);
+lfoGain.connect(master.gain);
+noiseSrc.start(); lfo.start();
+started = true;
+}
+function vel() {
+try {
+const st = window.__mp && window.__mp.st && window.__mp.st();
+return st ? Math.abs(st.vel || 0) : 0;
+} catch (e) { return 0; }
+}
+function tick() {
+raf = requestAnimationFrame(tick);
+if (!started || !ctx) return;
+const v = vel(); 
+const k = Math.min(1, v / 9.5); 
+const now = ctx.currentTime, tc = 0.18;
+const baseGain = muted ? 0 : (v > 0.02 ? 0.028 + 0.05 * k : 0);
+master.gain.setTargetAtTime(baseGain, now, tc);
+band.frequency.setTargetAtTime(260 + 480 * k, now, tc);
+band.Q.setTargetAtTime(0.7 + 0.5 * k, now, tc);
+low.frequency.setTargetAtTime(1500 + 2500 * k, now, tc);
+lfo.frequency.setTargetAtTime(3 + 10 * k, now, tc);
+lfoGain.gain.setTargetAtTime(0.1 * baseGain * k, now, tc);
+}
+function arm() {
+if (started) { if (ctx.state === 'suspended') ctx.resume(); return; }
+try { build(); } catch (e) { return; }
+}
+function setBtn(on) {
+const b = document.getElementById(BTN_ID);
+if (b) b.setAttribute('aria-pressed', on ? 'true' : 'false');
+}
+function init() {
+const b = document.getElementById(BTN_ID);
+if (b) b.addEventListener('click', () => {
+muted = !muted;
+setBtn(!muted);
+arm();
+});
+const unlock = () => { arm(); window.removeEventListener('pointerdown', unlock); window.removeEventListener('keydown', unlock); };
+window.addEventListener('pointerdown', unlock, { once: true });
+window.addEventListener('keydown', unlock, { once: true });
+raf = requestAnimationFrame(tick);
+}
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
+else init();
+})();
 </script>
 </body>
 </html>
